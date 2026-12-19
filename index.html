@@ -38,7 +38,22 @@
   var raw = b64(DATA), salt = raw.slice(0, 16), iv = raw.slice(16, 28), body = raw.slice(28);
   var subtle = window.crypto && window.crypto.subtle;
 
-  function show(buf) { document.open(); document.write(new TextDecoder().decode(buf)); document.close(); }
+  // Swap the unlock screen for the app on the same address. (document.write left the old form behind in Chrome.)
+  function show(buf) {
+    var doc = new DOMParser().parseFromString(new TextDecoder().decode(buf), "text/html");
+    Array.prototype.slice.call(document.head.querySelectorAll("style, title")).forEach(function (n) { n.remove(); });
+    Array.prototype.slice.call(doc.head.childNodes).forEach(function (n) { document.head.appendChild(document.importNode(n, true)); });
+    document.body.innerHTML = doc.body.innerHTML;
+    document.body.removeAttribute("style");
+    // scripts inserted as text do not run, so recreate them in order
+    Array.prototype.slice.call(document.querySelectorAll("script")).forEach(function (old) {
+      if (old.getAttribute("data-unlock")) return;
+      var s = document.createElement("script");
+      s.textContent = old.textContent;
+      old.parentNode.replaceChild(s, old);
+    });
+    window.scrollTo(0, 0);
+  }
   function decrypt(key) { return subtle.decrypt({ name: "AES-GCM", iv: iv }, key, body); }
   function fromPassword(pw) {
     return subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]).then(function (base) {
